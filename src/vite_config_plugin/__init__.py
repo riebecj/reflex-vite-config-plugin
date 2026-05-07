@@ -10,10 +10,9 @@ import copy
 import re
 from typing import Any, Final, Literal, TypedDict, Unpack
 
-from reflex import constants
 from reflex.config import get_config
 from reflex.environment import environment
-from reflex.plugins.base import CommonContext, Plugin, PreCompileContext
+from reflex.plugins.base import CommonContext, Plugin, PostCompileContext
 from reflex.utils.prerequisites import get_web_dir
 
 
@@ -653,15 +652,18 @@ class ViteConfigPlugin(Plugin):
 
 export default defineConfig((config) => ({vite_config}));
         """
-        return get_web_dir() / constants.ReactRouter.VITE_CONFIG_FILE, vite_config.strip()
+        return vite_config.strip()
 
-    def pre_compile(self, **context: PreCompileContext) -> None:
+    def post_compile(self, **context: PostCompileContext) -> None:  # noqa: ARG002
         """Pre-compile hook to add Vite configuration generation task.
 
         Args:
             **context: Pre-compile context containing task management functions.
         """
-        context["add_save_task"](self.__render_vite_config__)
+        vite_config = get_web_dir() / "vite.config.js"
+        with vite_config.open("wt+") as config_file:
+            config_file.truncate()
+            config_file.write(self.__render_vite_config__())
 
     def get_frontend_dependencies(self, **context: Unpack[CommonContext]) -> list[str]:  # noqa: ARG002
         """Get the list of frontend dependencies for this plugin.

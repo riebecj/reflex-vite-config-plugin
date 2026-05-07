@@ -67,7 +67,6 @@ function foo() {
         plugin = ViteConfigPlugin(self.basic_config, dependencies=dependencies)
         assert plugin.get_frontend_dependencies() == dependencies
 
-
     def test_extra_configs_merging(self):
         base_config = {
             "server": {"port": 3000, "host": "localhost"},
@@ -84,7 +83,7 @@ function foo() {
             "plugins": [RawJS("extraPlugin2()")],
         }
         plugin = ViteConfigPlugin(base_config, extra_configs=[extra1, extra2])
-        _, output = plugin.__render_vite_config__()
+        output = plugin.__render_vite_config__()
         assert "port: 4000" in output  # overridden by extra1
         assert "host: 'localhost'" in output  # from base_config
         assert "sourcemap: true" in output  # added by extra1
@@ -93,7 +92,6 @@ function foo() {
         assert "basePlugin()" in output
         assert "extraPlugin1()" in output
         assert "extraPlugin2()" in output
-
 
     def test_python_to_js_raw_js(self):
         raw_js = RawJS("console.log('test')")
@@ -307,7 +305,7 @@ function foo() {
         config = {"build": {"outDir": "custom_dist"}}
         plugin = ViteConfigPlugin(config)
         
-        _, content = plugin.__render_vite_config__()
+        content = plugin.__render_vite_config__()
         
         # Check that the content contains expected parts
         assert "import { defineConfig }" in content
@@ -333,7 +331,7 @@ function foo() {
             config = {}
             plugin = ViteConfigPlugin(config)
             
-            _, content = plugin.__render_vite_config__()
+            content = plugin.__render_vite_config__()
             
             # Verify structure
             lines = content.split('\n')
@@ -350,26 +348,24 @@ function foo() {
 
     @patch('vite_config_plugin.get_config')
     @patch('vite_config_plugin.environment')
-    def test_pre_compile(self, mock_env, mock_get_config):
-        mock_config = MagicMock()
-        mock_config.frontend_path = ""
-        mock_get_config.return_value = mock_config
+    @patch('vite_config_plugin.get_web_dir')
+    def test_post_compile(self, mock_get_web_dir, mock_env, mock_get_config, tmp_path_factory):
+        tmp_web: Path = tmp_path_factory.getbasetemp() / ".web"
+        tmp_web.mkdir(parents=True, exist_ok=True)
         
+        mock_get_web_dir.return_value = tmp_web
         mock_env.VITE_HMR.get.return_value = True
         mock_env.VITE_FORCE_FULL_RELOAD.get.return_value = False
 
         # Mock context
-        mock_add_save_task = MagicMock()
-        context = {"add_save_task": mock_add_save_task}
-        
-        self.plugin.pre_compile(**context)
+        self.plugin.post_compile(**{})
         
         # Verify that add_save_task was called
-        mock_add_save_task.assert_called_once()
+        mock_get_config.assert_called_once()
+        mock_get_web_dir.assert_called_once()
         
         # Verify the callable passed to add_save_task
-        task_func = mock_add_save_task.call_args[0][0]
-        assert callable(task_func)
+        assert (tmp_web / "vite.config.js").exists()
 
     def test_plugin_inheritance(self):
         from reflex.plugins.base import Plugin
@@ -518,7 +514,7 @@ class TestComplexScenarios:
             mock_get_web_dir.return_value = Path("/test")
             
             plugin = ViteConfigPlugin(config)
-            _, output = plugin.__render_vite_config__()
+            output = plugin.__render_vite_config__()
             
             # Basic syntax checks
             assert output.count("{") == output.count("}")

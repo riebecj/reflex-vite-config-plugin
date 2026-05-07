@@ -1,42 +1,39 @@
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-from reflex import constants
-
 from vite_config_plugin import RawJS, ViteConfigPlugin # pants: no-infer-dep
 
 
 class TestViteConfigPluginIntegration:
-    def test_complete_workflow_basic(self):
+    def test_complete_workflow_basic(self, tmp_path_factory):
         user_config = {
             "plugins": [RawJS("customPlugin()")],
             "server": {"port": 4000},
             "build": {"outDir": "custom_dist"}
         }
         
+        tmp_web: Path = tmp_path_factory.getbasetemp() / ".web"
+        tmp_web.mkdir(parents=True, exist_ok=True)
+
         plugin = ViteConfigPlugin(user_config)
         
         # Test pre-compile hook
-        mock_add_save_task = MagicMock()
-        context = {"add_save_task": mock_add_save_task}
-        plugin.pre_compile(**context)
+        with patch('vite_config_plugin.get_web_dir') as mock_get_web_dir:
+            mock_get_web_dir.return_value = tmp_web
+            plugin.post_compile(**{})
+            mock_get_web_dir.assert_called_once()
         
-        # Verify task was added
-        mock_add_save_task.assert_called_once()
-        
-        # Test the actual task execution
-        task_func = mock_add_save_task.call_args[0][0]
-        file_path, content = task_func()
+        with (tmp_web / "vite.config.js").open("rt") as vite_config:
+            content = vite_config.read()
         
         # Verify output
-        assert isinstance(file_path, type(Path()))
         assert isinstance(content, str)
         assert "export default defineConfig" in content
         assert "customPlugin()" in content
         assert "port: 4000" in content
         assert "outDir: 'custom_dist'" in content
 
-    def test_workflow_with_complex_config(self):
+    def test_workflow_with_complex_config(self, tmp_path_factory):
         user_config = {
             "plugins": [
                 RawJS("viteReact()"),
@@ -70,12 +67,11 @@ class TestViteConfigPluginIntegration:
             imports=['import { viteReact } from "@vitejs/plugin-react";']
         )
         
+        temp_web_dir = tmp_path_factory.getbasetemp() / ".web"
         with patch('vite_config_plugin.get_web_dir') as mock_get_web_dir:
-            mock_get_web_dir.return_value = Path("/test/web/dir")
-            file_path, content = plugin.__render_vite_config__()
-            assert file_path == Path("/test/web/dir") / constants.ReactRouter.VITE_CONFIG_FILE
+            mock_get_web_dir.return_value = temp_web_dir
+            content = plugin.__render_vite_config__()
 
-        
         # Verify complex features
         assert "viteReact()" in content
         assert "viteTsconfigPaths()" in content
@@ -100,7 +96,7 @@ class TestViteConfigPluginIntegration:
             mock_env.VITE_FORCE_FULL_RELOAD.get.return_value = True
             
             plugin = ViteConfigPlugin({})
-            _, content = plugin.__render_vite_config__()
+            content = plugin.__render_vite_config__()
             
             # Should include fullReload plugin
             assert "fullReload()" in content
@@ -110,7 +106,7 @@ class TestViteConfigPluginIntegration:
             mock_env.VITE_FORCE_FULL_RELOAD.get.return_value = False
             
             plugin = ViteConfigPlugin({})
-            _, content = plugin.__render_vite_config__()
+            content = plugin.__render_vite_config__()
             
             # Should have HMR enabled in server config
             assert "hmr: true" in content
@@ -215,7 +211,7 @@ class TestPerformance:
         plugin = ViteConfigPlugin(large_config)
         
         # Should complete without errors
-        _, content = plugin.__render_vite_config__()
+        content = plugin.__render_vite_config__()
         
         assert "plugin0()" in content
         assert "plugin99()" in content

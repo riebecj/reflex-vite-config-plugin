@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "reflex-vite-config-plugin"
-version = "0.0.4"
+version = "1.0.0"
 authors = [
     {name = "riebecj"},
 ]
@@ -23,7 +23,7 @@ classifiers = [
     "Topic :: Utilities"
 ]
 dependencies = [
-    "reflex>=0.8.17",
+    "reflex>=0.9.2",
 ]
 
 [project.optional-dependencies]
